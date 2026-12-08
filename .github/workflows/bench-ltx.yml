@@ -55,11 +55,11 @@ jobs:
         if: always()
         run: |
           cd ComfyUI/output
-          ls ltxframe*.png | head -3
-          ffmpeg -y -v error -framerate 25 -i ltxframe%05d_.png -c:v libx264 -pix_fmt yuv420p /tmp/ltx_test.mp4 || true
-          ls -la /tmp/ltx_test.mp4
+          ls | head -5
+          ffmpeg -y -v error -framerate 25 -pattern_type glob -i 'ltxframe_*.png' -c:v libx264 -pix_fmt yuv420p /tmp/ltx_test.mp4 || true
+          ls -la /tmp/ltx_test.mp4 || true
           mkdir -p /tmp/ltxframes
-          for i in 00001 00025 00049; do cp ltxframe${i}_.png /tmp/ltxframes/frame_$i.png || true; done
+          for f in $(ls ltxframe_*.png 2>/dev/null | sed -n '1p;25p;49p'); do cp "$f" /tmp/ltxframes/ || true; done
       - uses: actions/upload-artifact@v4
         if: always()
         with:
