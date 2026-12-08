@@ -24,11 +24,10 @@ jobs:
       - name: Download models
         run: |
           cd ComfyUI/models
-          mkdir -p diffusion_models text_encoders vae
-          wget -q https://huggingface.co/calcuis/ltxv-gguf/resolve/main/ltxv-2b-0.9.8-distilled-q4_0.gguf -O diffusion_models/ltxv-2b-0.9.8-distilled-q4_0.gguf
+          mkdir -p checkpoints text_encoders
+          wget -q https://huggingface.co/Lightricks/LTX-Video/resolve/main/ltxv-2b-0.9.8-distilled-fp8.safetensors -O checkpoints/ltxv-2b-0.9.8-distilled-fp8.safetensors
           wget -q https://huggingface.co/calcuis/ltxv-gguf/resolve/main/t5xxl_fp16-q4_0.gguf -O text_encoders/t5xxl_fp16-q4_0.gguf
-          wget -q https://huggingface.co/Lightricks/LTX-Video/resolve/main/vae/diffusion_pytorch_model.safetensors -O vae/ltx-video-vae.safetensors
-          ls -la diffusion_models text_encoders vae
+          ls -la checkpoints text_encoders
       - name: Generate 49f 512x768
         run: |
           cd ComfyUI
@@ -42,8 +41,8 @@ jobs:
           echo "prompt_id=$PID"
           for i in $(seq 1 360); do
             R=$(curl -s 127.0.0.1:8188/history/$PID)
-            echo "$R" | grep -q '"status"' && echo "$R" | grep -q 'completed\|"finished": *true' && break
-            echo "$R" | grep -q 'success' && break
+            echo "$R" | grep -q '"completed": true' && break
+            echo "$R" | grep -q '"status_str": "error"' && echo "EXECUTION_ERROR" && break
             sleep 10
           done
           date +%s > t1
