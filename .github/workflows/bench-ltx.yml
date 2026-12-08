@@ -14,10 +14,11 @@ jobs:
           nproc; free -g; df -h . | tail -1
           sudo apt-get update -qq
           sudo apt-get install -y -qq ffmpeg
-          pip install --no-cache-dir torch --index-url https://download.pytorch.org/whl/cpu
+          pip install --no-cache-dir torch torchvision --index-url https://download.pytorch.org/whl/cpu
           git clone --depth 1 https://github.com/comfyanonymous/ComfyUI.git
           cd ComfyUI
-          pip install --no-cache-dir -r requirements.txt
+          grep -vE '^(torch|torchvision|torchaudio)\b' requirements.txt > req-notorch.txt
+          pip install --no-cache-dir -r req-notorch.txt
           git clone --depth 1 https://github.com/city96/ComfyUI-GGUF custom_nodes/ComfyUI-GGUF
           pip install --no-cache-dir -r custom_nodes/ComfyUI-GGUF/requirements.txt || true
       - name: Download models
