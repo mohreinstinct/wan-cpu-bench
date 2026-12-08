@@ -1,0 +1,68 @@
+name: ltx-cpu-bench
+on:
+  workflow_dispatch:
+
+jobs:
+  bench:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - name: Setup ComfyUI + GGUF node
+        run: |
+          set -x
+          nproc; free -g; df -h . | tail -1
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq ffmpeg
+          pip install --no-cache-dir torch --index-url https://download.pytorch.org/whl/cpu
+          git clone --depth 1 https://github.com/comfyanonymous/ComfyUI.git
+          cd ComfyUI
+          pip install --no-cache-dir -r requirements.txt
+          git clone --depth 1 https://github.com/city96/ComfyUI-GGUF custom_nodes/ComfyUI-GGUF
+          pip install --no-cache-dir -r custom_nodes/ComfyUI-GGUF/requirements.txt || true
+      - name: Download models
+        run: |
+          cd ComfyUI/models
+          mkdir -p diffusion_models text_encoders vae
+          wget -q https://huggingface.co/calcuis/ltxv-gguf/resolve/main/ltxv-2b-0.9.8-distilled-q4_0.gguf -O diffusion_models/ltxv-2b-0.9.8-distilled-q4_0.gguf
+          wget -q https://huggingface.co/calcuis/ltxv-gguf/resolve/main/t5xxl_fp16-q4_0.gguf -O text_encoders/t5xxl_fp16-q4_0.gguf
+          wget -q https://huggingface.co/calcuis/ltxv-gguf/resolve/main/ltx-video-vae.safetensors -O vae/ltx-video-vae.safetensors
+          ls -la diffusion_models text_encoders vae
+      - name: Generate 49f 512x768
+        run: |
+          cd ComfyUI
+          cp $GITHUB_WORKSPACE/ltx_prompt.json prompt.json
+          nohup python main.py --cpu --listen 127.0.0.1 --port 8188 > comfy.log 2>&1 &
+          for i in $(seq 1 60); do curl -s 127.0.0.1:8188/system_stats >/dev/null && break; sleep 5; done
+          date +%s > t0
+          RESP=$(curl -s -X POST 127.0.0.1:8188/prompt -H 'Content-Type: application/json' -d "{\"prompt\": $(cat prompt.json)}")
+          echo "POST response: $RESP"
+          PID=$(echo "$RESP" | python3 -c "import sys,json;print(json.load(sys.stdin)['prompt_id'])")
+          echo "prompt_id=$PID"
+          for i in $(seq 1 360); do
+            R=$(curl -s 127.0.0.1:8188/history/$PID)
+            echo "$R" | grep -q '"status"' && echo "$R" | grep -q 'completed\|"finished": *true' && break
+            echo "$R" | grep -q 'success' && break
+            sleep 10
+          done
+          date +%s > t1
+          echo "GENERATION_SECONDS=$(( $(cat t1) - $(cat t0) ))"
+          curl -s 127.0.0.1:8188/history/$PID | head -c 2000
+          ls -la output/ | head -10
+          tail -30 comfy.log
+      - name: Compose video + frames
+        if: always()
+        run: |
+          cd ComfyUI/output
+          ls ltxframe*.png | head -3
+          ffmpeg -y -v error -framerate 25 -i ltxframe%05d_.png -c:v libx264 -pix_fmt yuv420p /tmp/ltx_test.mp4 || true
+          ls -la /tmp/ltx_test.mp4
+          mkdir -p /tmp/ltxframes
+          for i in 00001 00025 00049; do cp ltxframe${i}_.png /tmp/ltxframes/frame_$i.png || true; done
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ltx-bench-output
+          path: |
+            /tmp/ltx_test.mp4
+            /tmp/ltxframes/
+            ComfyUI/comfy.log
