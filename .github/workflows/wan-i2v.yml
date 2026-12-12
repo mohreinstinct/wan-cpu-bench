@@ -33,12 +33,12 @@ jobs:
             --diffusion-model models/wan.gguf \
             --tae models/taew2_2.safetensors \
             --t5xxl models/umt5.gguf \
-            --init-image rei_plate.png \
+            --init-img rei_plate.png \
             -p "$(cat wan_prompt.txt)" \
             -n "blurry, low quality, distorted, watermark, text" \
             --cfg-scale 1 --steps 4 --sampling-method euler \
             -W 512 -H 768 --video-frames 33 --flow-shift 3.0 \
-            --offload-to-cpu -o wan_test.avi -v 2>&1 | tail -60
+            --offload-to-cpu -o wan_test.avi -v 2>&1 | tail -200
           ls -la wan_test.avi
       - name: Extract frames
         if: always()
