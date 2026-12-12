@@ -1,0 +1,58 @@
+name: wan-i2v
+on:
+  workflow_dispatch:
+
+jobs:
+  bench:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Build sd.cpp
+        run: |
+          set -x
+          nproc; free -g
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq cmake ffmpeg
+          git clone --depth 1 --recursive https://github.com/leejet/stable-diffusion.cpp.git
+          cd stable-diffusion.cpp
+          cmake -B build -DCMAKE_BUILD_TYPE=Release
+          cmake --build build -j4
+          ls build/bin
+      - name: Download models and inputs
+        run: |
+          mkdir -p models && cd models
+          wget -q https://huggingface.co/hum-ma/Wan2.2-TI2V-5B-Turbo-GGUF/resolve/main/Wan2_2-TI2V-5B-Turbo-Q4_K_M.gguf -O wan.gguf
+          wget -q https://huggingface.co/city96/umt5-xxl-encoder-gguf/resolve/main/umt5-xxl-encoder-Q4_K_M.gguf -O umt5.gguf
+          wget -q https://github.com/madebyollin/taehv/raw/refs/heads/main/safetensors/taew2_2.safetensors -O taew2_2.safetensors
+          cd ..
+          wget -q https://raw.githubusercontent.com/dados924/wan-cpu-bench/main/rei_plate.png -O rei_plate.png
+          wget -q https://raw.githubusercontent.com/dados924/wan-cpu-bench/main/wan_prompt.txt -O wan_prompt.txt
+          ls -la
+      - name: Generate 33f 512x768 i2v
+        run: |
+          /usr/bin/time -v ./stable-diffusion.cpp/build/bin/sd-cli -M vid_gen \
+            --diffusion-model models/wan.gguf \
+            --tae models/taew2_2.safetensors \
+            --t5xxl models/umt5.gguf \
+            --init-image rei_plate.png \
+            -p "$(cat wan_prompt.txt)" \
+            -n "blurry, low quality, distorted, watermark, text" \
+            --cfg-scale 1 --steps 4 --sampling-method euler \
+            -W 512 -H 768 --video-frames 33 --flow-shift 3.0 \
+            --offload-to-cpu -o wan_test.avi -v 2>&1 | tail -60
+          ls -la wan_test.avi
+      - name: Extract frames
+        if: always()
+        run: |
+          mkdir -p frames
+          for i in 1 12 24 33; do
+            n=$((i-1))
+            ffmpeg -y -v error -i wan_test.avi -vf "select=eq(n\,$n)" -frames:v 1 frames/frame_$i.jpg || true
+          done
+          ls -la frames
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: wan-i2v-output
+          path: |
+            wan_test.avi
+            frames/
