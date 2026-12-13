@@ -1,6 +1,12 @@
 name: wan-cpu-bench
 on:
   workflow_dispatch:
+    inputs:
+      prompt:
+        description: Synthetic benchmark prompt (public; no private data)
+        required: false
+        type: string
+        default: 'Cinematic shot: a ceramic cup of coffee on a wooden table by a window at golden hour, steam rising slowly, soft warm light, shallow depth of field, photorealistic'
 
 jobs:
   bench:
@@ -25,12 +31,14 @@ jobs:
           wget -q https://github.com/madebyollin/taehv/raw/refs/heads/main/safetensors/taew2_2.safetensors -O taew2_2.safetensors
           ls -la
       - name: Generate 33f 480x832
+        env:
+          WAN_PROMPT: ${{ inputs.prompt }}
         run: |
           /usr/bin/time -v ./stable-diffusion.cpp/build/bin/sd-cli -M vid_gen \
             --diffusion-model models/wan.gguf \
             --tae models/taew2_2.safetensors \
             --t5xxl models/umt5.gguf \
-            -p "Cinematic shot: a ceramic cup of coffee on a wooden table by a window at golden hour, steam rising slowly, soft warm light, shallow depth of field, photorealistic" \
+            -p "${WAN_PROMPT:-Cinematic shot: a ceramic cup of coffee on a wooden table by a window at golden hour, steam rising slowly, soft warm light, shallow depth of field, photorealistic}" \
             -n "blurry, low quality, distorted, watermark, text" \
             --cfg-scale 1 --steps 4 --sampling-method euler \
             -W 480 -H 832 --video-frames 33 --flow-shift 3.0 \
